@@ -18,6 +18,7 @@ export const SONGS = {
   'PIANO': '/static/music/19.mp3',
   'HORROR BEATBOXING 4': '/static/music/20.mp3',
   'TRACE EVIDENCE': '/static/music/21.mp3',
+  'MEDITATION': '/static/music/22.mp3',
   'OTHER': 'other',
 };
 
