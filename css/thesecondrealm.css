@@ -850,6 +850,11 @@ li {
   background-image: url(/static/images/mini_15b.jpg);
 }
 
+#realm15, #realm15b {
+  background-image: url(/static/images/mini_7d.jpg);
+}
+
+
 /**
  * CREDITS
  */
