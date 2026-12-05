@@ -105,6 +105,7 @@ Measured by replaying the controller code frame by frame (`scripts/simlib.mjs`).
 | Satoshi's Tree | 370k | 6.4 min | 8.9°/s |
 | Bitcoin Tsunami (autopilot, filters) | 919k | 20 min | 4.5°/s |
 | Spam in the Sky v2 | 478k | 6.2 min | 3.1°/s |
+| La Sagrada Bitcoinica (smooth, filters) | 696k | 6.5 min | 2.1°/s |
 
 - Target 5–7 min, ≤ 10 stages, 30–45 s between stages, 55–69 words per text
   (≈ 25–28 s of TTS). Keep max yaw rate under ~3–4°/s for comfort.
@@ -147,6 +148,9 @@ constants at the top of each file. Python needs numpy + matplotlib:
 | `conv.mjs` | Convert an existing tour to world coords to simulate it (baseline). |
 | `write_tour.py` | Example: circuit + texts → descriptor JSON (data coords). |
 | `example_spam_in_the_sky_circuit.json` | Final Spam in the Sky circuit (world coords, simulator format). |
+| `curve_smooth.mjs` | Parametric smooth circuit (see section 9): `build(params)` → simulator config. |
+| `opt_smooth.mjs` | Optimizer on the parameters of `curve_smooth.mjs`: `node opt_smooth.mjs params.json 1500 out.json [seed]` → `out.json` (params) and `out_cfg.json` (simulator config). Targets `T` are realm-specific. |
+| `example_sagrada_params.json`, `example_sagrada_circuit.json` | Final La Sagrada Bitcoinica parameters and circuit (simulator format, with filters). |
 
 Simulator config format: `{"camera": {"pos": [x,y,z], "yaw": θ}, "stages": [{"title", "w": [x,y,z] world, "filters"}]}`.
 
@@ -174,3 +178,37 @@ Simulator config format: `{"camera": {"pos": [x,y,z], "yaw": θ}, "stages": [{"t
 - Audio: run `tools/audioguide-generator` on the tour (adds `audiofile`, `lang`, levels).
 - In the summary, give duration, stage intervals and max yaw rate, and mention data limits
   (e.g. data ending at block 823,785, Jan 1, 2024).
+
+## 9. Parametric smooth paths (La Sagrada Bitcoinica)
+
+Optimizing free waypoints produces zig-zags: each stage pulls the path toward its own
+viewpoint (Satoshi's Tree peaks at 8.9°/s). For a smooth wandering, optimize a **curve**
+instead, and take the stage waypoints on it (`curve_smooth.mjs`):
+
+- **Heading** φ(s) along the path is a monotone cubic (Fritsch-Carlson PCHIP) through a few
+  knots with non-negative increments, integrated with a 250-unit step. Monotone knots mean the
+  ship turns **one way only** (right, yaw decreasing), with no S-bends or overshoot.
+- **Altitude** is another PCHIP through one keyframe per stage (single hump: 30k → 187k at the
+  spire → 96k at the buttress → 117k).
+- The first 55k is straight and level: the autopilot spline goes through camera and
+  camera + 50k forward at the same altitude before reaching the stages.
+- Parameters: start pose, heading increments, stage spacings along the path, stage
+  altitudes, exit gap. About 30 scalars; the optimizer mutates 1–3 of them at a time.
+- Extra penalties in `opt_smooth.mjs`: simulated yaw rate turning the wrong way
+  (> 0.25°/s), yaw-rate changes (jerk), and slope > 1 between waypoints.
+
+Lessons:
+
+- **Silent waypoints are impossible**: every stage shows its `desc` (an empty one shows
+  "undefined") and applies its filters (none = everything visible). The curve must be shaped
+  through the stages themselves, which is what the parametric approach gives for free.
+- **Weight the view distance**: with a loose maximum distance, the optimizer happily keeps
+  every feature 100k+ away where it is a few pixels wide. Tight per-target `maxDist` (40–90k)
+  and a steep penalty (`/15000` squared) were needed.
+- Check visibility and constraints **10 and 18 s after the trigger** too: the planes were seen
+  from above at the trigger and edge-on 15 s later until their altitude constraint covered
+  those instants.
+- A large one-direction loop (≈220° of right turn) started at the default viewpoint was a much
+  better initial guess than a circle around the cloud; restart from a new family rather than
+  polishing a bad local optimum.
+- Result: 93% of the time below 1°/s, max 2.1°/s, intervals 30–49 s.
