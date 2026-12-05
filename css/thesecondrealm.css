@@ -588,9 +588,21 @@ li {
   }
 }
 
-#confirm-teleport .btn-success {
+#confirm-teleport .btn-success,
+#nickname .btn-success {
   margin: 2em 1em;
   font-size: 14pt;
+}
+
+#nickname-input {
+  width: 16em;
+  max-width: 80vw;
+  padding: 0.4em 0.6em;
+  font-size: 16pt;
+  text-align: center;
+  color: #cfd8dc;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #cfd8dc;
 }
 
 /**

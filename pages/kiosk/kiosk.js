@@ -1,3 +1,8 @@
+import {
+  SESSION_NICKNAME,
+  storeKioskMultiplayerConfig,
+} from '/js/modules/multiplayer/defaults.js';
+
 const kioskScript = {
 
   /*
@@ -129,6 +134,7 @@ const kioskScript = {
    * onUserLeft event handler
    */
   onUserLeft: () => {
+    sessionStorage.removeItem(SESSION_NICKNAME);
     kioskScript.goToSection('#kiosk-div1');
   },
 
@@ -150,6 +156,7 @@ const kioskScript = {
     
     const kioskDescriptor = await dataStore.getKioskDescriptorFile(kioskUrl);
     if (!kioskDescriptor) return;
+    storeKioskMultiplayerConfig(kioskDescriptor);
 
     const collections = kioskDescriptor['collections'];
     if (collections.length == 0) return;

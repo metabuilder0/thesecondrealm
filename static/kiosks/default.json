@@ -1,5 +1,7 @@
 {
   "version": "0.1.0",
+  "multiplayer_server_url": "ws://127.0.0.1:8787",
+  "multiplayer_universe_name": "default",
   "show_introduction_page": true,
   "show_navigation_page": true,
   "title": "SELECT A REALM TO EXPLORE",

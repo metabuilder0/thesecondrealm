@@ -3,6 +3,15 @@ import { World3D } from '/js/modules/3d/world3d.js';
 import { PointsCloudData } from '/js/modules/data/points-cloud-data.js';
 import { SceneParams } from '/js/modules/data/scene-params.js';
 import { getRandomSong } from '/js/modules/data/music-constants.js'
+import { RemotePlayers } from '/js/modules/multiplayer/remote-players.js';
+import { realmIdFromParam } from '/js/modules/multiplayer/realm-id.js';
+import {
+  isGuideMode,
+  resolveMultiplayerEndpoint,
+  SESSION_NICKNAME,
+} from '/js/modules/multiplayer/defaults.js';
+import { isValidNickname } from '/js/modules/multiplayer/protocol.js';
+import { placeVisitorBehindSpawn } from '/js/modules/multiplayer/spawn.js';
 
 
 const world3dScript = {
@@ -20,6 +29,9 @@ const world3dScript = {
   // Tour type
   tourType: null,
 
+  // True while startImmersion is in progress, so OK cannot open two worlds.
+  startingImmersion: false,
+
 
   /*
    * Initialize the page
@@ -30,6 +42,22 @@ const world3dScript = {
     // Buttons
     document.querySelector('#start-immersion-btn').addEventListener(
       'click', async () => { await world3dScript.confirmImmersion(); }
+    );
+
+    document.querySelector('#nickname-ok-btn').addEventListener(
+      'click', async () => { await world3dScript.submitNickname(); }
+    );
+
+    document.querySelector('#nickname-input').addEventListener(
+      'keydown', async (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        await world3dScript.submitNickname();
+      }
+    );
+
+    document.querySelector('#nickname-cancel-btn').addEventListener(
+      'click', () => { world3dScript.cancelNickname(); }
     );
 
     document.querySelector('#cancel-btn').addEventListener(
@@ -87,7 +115,10 @@ const world3dScript = {
     world3dScript.showDiv('#loading');
     // Loads scene parameters from session
     const sceneParams = SceneParams.fromJSON(sessionStorage.getItem('sceneParams'));
-    if (sceneParams == null) return;
+    if (sceneParams == null) {
+      world3dScript.startingImmersion = false;
+      return;
+    }
     // Builder mode starts in free flight so the tour can be edited.
     // Explorer mode follows the tour type from the start.
     const isBuilder = sceneParams.mode == SceneParams.MODE_BUILDER;
@@ -134,7 +165,46 @@ const world3dScript = {
    */
   confirmImmersion: async () => {
     world3dScript.setLocationName('');
-    await world3dScript.startImmersion();
+    const sceneParams = SceneParams.fromJSON(sessionStorage.getItem('sceneParams'));
+    if (world3dScript.needsNickname(sceneParams)) {
+      const input = document.querySelector('#nickname-input');
+      input.value = '';
+      world3dScript.showDiv('#nickname');
+      input.focus();
+      return;
+    }
+    await world3dScript.beginImmersion();
+  },
+
+  needsNickname: (sceneParams) => {
+    if (!sceneParams) return false;
+    if (sceneParams.mode == SceneParams.MODE_BUILDER) return false;
+    if (sceneParams.tour) return false;
+    return !isValidNickname(sessionStorage.getItem(SESSION_NICKNAME) || '');
+  },
+
+  submitNickname: async () => {
+    const nickname = cleanNickname(document.querySelector('#nickname-input').value);
+    if (!isValidNickname(nickname)) return;
+    sessionStorage.setItem(SESSION_NICKNAME, nickname);
+    await world3dScript.beginImmersion();
+  },
+
+  cancelNickname: () => {
+    const sceneParams = SceneParams.fromJSON(sessionStorage.getItem('sceneParams'));
+    world3dScript.setLocationName(sceneParams ? sceneParams.name : '');
+    world3dScript.showDiv('#confirm-teleport');
+  },
+
+  beginImmersion: async () => {
+    if (world3dScript.startingImmersion) return;
+    world3dScript.startingImmersion = true;
+    try {
+      await world3dScript.startImmersion();
+    } catch (e) {
+      world3dScript.startingImmersion = false;
+      throw e;
+    }
   },
 
 
@@ -219,14 +289,24 @@ const world3dScript = {
           sceneParams.rotation
         );
 
+        if (!sceneParams.tour && !isGuideMode()) {
+          placeVisitorBehindSpawn(world3dScript.world3d.camera.parent);
+        }
+
         world3dScript.world3d.hud.activate();
 
+        if (!sceneParams.tour) {
+          await world3dScript.startMultiplayer();
+        }
+
         setTimeout(() => {
-          world3dScript.world3d.soundSystem.loadMusic(song);
+          const world3d = world3dScript.world3d;
+          if (!world3d) return;
+          world3d.soundSystem.loadMusic(song);
           
           if (sceneParams.tour) {
-            world3dScript.world3d.initTour();
-            world3dScript.world3d.startTour(sceneParams.tour);
+            world3d.initTour();
+            world3d.startTour(sceneParams.tour);
           }
         }, 20); 
       });
@@ -267,6 +347,7 @@ const world3dScript = {
       '#container',
       '#loading',
       '#confirm-teleport',
+      '#nickname',
       '#webxr-not-suppported',
       '#error'
     ]
@@ -299,7 +380,45 @@ const world3dScript = {
     document.querySelector('#error-span').textContent = msg;
   },
 
+  /*
+   * Join the realm room after the dataship has been moved to its spawn.
+   * A missing server never blocks the immersion.
+   */
+  startMultiplayer: async () => {
+    const world3d = world3dScript.world3d;
+    if (!world3d) return;
+    const nickname = sessionStorage.getItem(SESSION_NICKNAME);
+    const realmParam = new URLSearchParams(window.location.search).get('r');
+    if (!isValidNickname(nickname || '') || !realmParam) return;
+    try {
+      const realmId = await realmIdFromParam(realmParam);
+      if (world3dScript.world3d !== world3d) return;
+      const endpoint = resolveMultiplayerEndpoint();
+      const remotePlayers = new RemotePlayers(world3d, {
+        url: endpoint.serverUrl,
+        universe: endpoint.universe,
+        realmId,
+        nickname,
+        guide: isGuideMode(),
+      });
+      world3d.remotePlayers = remotePlayers;
+      remotePlayers.start();
+    } catch (e) {
+      console.log(e);
+    }
+  },
+
 
 };
+
+function cleanNickname(value) {
+  let nickname = '';
+  for (const char of value.trim()) {
+    const code = char.codePointAt(0);
+    if (code < 32 || code === 127) continue;
+    nickname += char;
+  }
+  return nickname;
+}
 
 pageScripts.set('#world3d', world3dScript);

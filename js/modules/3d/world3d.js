@@ -48,6 +48,7 @@ class World3D {
   tour = null;
   audioguide = null;
   selectionHelper = null;
+  remotePlayers = null;
 
   // Tour type
   tourType = null;
@@ -363,6 +364,10 @@ class World3D {
   dispose() {
     this.immersionModeActivated = false;
     this.tourExitHandler = null;
+    if (this.remotePlayers) {
+      this.remotePlayers.dispose();
+      this.remotePlayers = null;
+    }
     // Removes the event listeners 
     this.xrManager.removeEventListener(
       'sessionstart', 
@@ -416,6 +421,7 @@ class World3D {
     this.xrManager = null;
     this.tour = null;
     this.audioguide = null;
+    this.remotePlayers = null;
   }
 
   isRenderItem(obj) {

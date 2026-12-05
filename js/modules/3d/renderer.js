@@ -70,6 +70,9 @@ class Renderer extends WebGLRenderer {
     if (this.renderLoopEnabled && this.world3d.controller) {
       this.world3d.controller.update(delta);
     }
+    if (this.renderLoopEnabled && this.world3d.remotePlayers) {
+      this.world3d.remotePlayers.update(delta);
+    }
     if (this.renderLoopEnabled && this.world3d.pointsCloud) {
       this.world3d.pointsCloud.update(delta);
     }

@@ -1,5 +1,6 @@
 import { SceneParams } from "/js/modules/data/scene-params.js"; 
 import { DataStore } from "/js/modules/data/data-store.js";
+import { SESSION_GUIDEMODE } from "/js/modules/multiplayer/defaults.js";
 
 
 /*
@@ -58,6 +59,10 @@ function initPages() {
   const p = urlParams.get('p');
   const r = urlParams.get('r');
   const k = urlParams.get('k');
+  const guideMode = urlParams.get('guidemode');
+  if (guideMode === 'true' || guideMode === 'false') {
+    sessionStorage.setItem(SESSION_GUIDEMODE, guideMode);
+  }
   if (r != null) {
     openWorld3d(r);
   } else if (k != null) {
